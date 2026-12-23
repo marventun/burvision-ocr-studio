@@ -1,0 +1,16 @@
+# Local runtime data & downloaded models
+data/
+
+# PyInstaller & installer build artifacts
+build/
+dist/
+installer_out/
+*.zip
+
+# Python caches & virtualenvs
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.part
+.pytest_cache/
