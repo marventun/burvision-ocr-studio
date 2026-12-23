@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BurVision OCR Studio v0.1 — Clean-Text Book Studio</title>
+  <link rel="icon" type="image/png" href="/static/logo.png" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Custom desktop window titlebar (always pinned top-right, never wraps) -->
+  <div id="windowTitlebar" class="window-titlebar pywebview-drag-region">
+    <div class="window-titlebar-left">
+      <img src="/static/logo.png" alt="BurVision" class="bv-brand-logo" />
+      <span class="bv-brand-name">BurVision OCR Studio</span>
+      <span class="bv-ver-pill">v0.1</span>
+      <span id="bookMeta" class="book-meta">BurVision-SVTR-v0.1 • BurVision-RTDETR-v0.1</span>
+    </div>
+    <div id="winControls" class="win-controls" hidden>
+      <button type="button" id="winMinBtn" class="win-btn" title="Minimize" aria-label="Minimize">&#8211;</button>
+      <button type="button" id="winMaxBtn" class="win-btn" title="Restore" aria-label="Restore or Maximize">&#10064;</button>
+      <button type="button" id="winCloseBtn" class="win-btn win-close" title="Close" aria-label="Close">&#10005;</button>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="add-pdf-wrap">
+        <button id="addPdfMenuBtn" type="button" class="btn btn-primary">+ Import PDFs ▾</button>
+        <div id="addPdfMenu" class="add-pdf-menu" hidden>
+          <button id="pickPdfFilesBtn" type="button" class="add-pdf-item">📄 Choose PDF file(s)</button>
+          <button id="pickPdfFolderBtn" type="button" class="add-pdf-item">📁 Choose PDF folder</button>
+        </div>
+      </div>
+      <input id="pdfInput" type="file" accept=".pdf" multiple class="visually-hidden-input" />
+      <input id="pdfFolderInput" type="file" webkitdirectory directory multiple class="visually-hidden-input" />
+      <select id="bookSelect" class="book-select" aria-label="Select PDF book">
+        <option value="">No PDFs loaded yet</option>
+      </select>
+      <label class="meta-field" title="Book title (auto-recommended; edit to override)">
+        <span class="meta-label">Title -</span>
+        <input id="bookTitleInput" class="meta-input" type="text" placeholder="auto" disabled />
+      </label>
+      <label class="meta-field" title="Author name (auto-recommended; edit to override)">
+        <span class="meta-label">Author :</span>
+        <input id="bookAuthorInput" class="meta-input meta-author" type="text" placeholder="auto" disabled />
+      </label>
+      <button id="removeBookBtn" class="btn btn-danger-soft" disabled title="Remove selected book">Remove</button>
+    </div>
+
+    <div class="topbar-center">
+      <div class="progress-wrap">
+        <span id="progressText">Ready</span>
+        <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <button id="fullAutoBtn" class="btn btn-accent">▶ Run Batch OCR</button>
+      <button id="pauseBtn" class="btn" disabled>Pause</button>
+      <button id="settingsBtn" class="btn" title="Check downloaded models & switch GPU/CPU">⚙️ Settings</button>
+      <button id="libraryBtn" class="btn btn-library" title="Open finished OCR Library with cover photos">📚 Library</button>
+      <button id="saveToLibraryBtn" class="btn" disabled title="Save current book into Library with cover photo">Save to Library</button>
+      <button id="allBooksBtn" class="btn" disabled title="Browse, filter & edit all loaded books">Queue</button>
+      <button id="previewAllBtn" class="btn" disabled title="Preview all pages combined">Full Preview</button>
+      <label class="real-text-chk" title="Skip cover, copyright, and မာတိကာ on export (keeps နိဒါန်း/အမှာစာ)">
+        <input id="realTextOnlyChk" type="checkbox" checked /> Body content only
+      </label>
+    </div>
+  </header>
+
+  <!-- Horizontal Page Strip (unique studio layout) -->
+  <section class="page-strip-bar">
+    <div class="page-strip-controls">
+      <span class="strip-title">Pages</span>
+    </div>
+    <div id="pageList" class="page-list horizontal">
+      <div class="empty-hint">Click <strong>+ Add PDFs</strong> to load one or more books.</div>
+    </div>
+  </section>
+
+  <main class="workspace">
+    <!-- Left Dock: BurVision Page & Region Studio -->
+    <aside class="pane pane-inspector">
+      <div class="inspector-section insp-card">
+        <div class="inspector-title">
+          <span id="inspPageTitle">Page -</span>
+          <span id="inspPageBadge" class="badge">-</span>
+        </div>
+        <div class="insp-label">Page Action</div>
+        <div class="mode-grid">
+          <button class="mode-btn" data-mode="ocr">Scan<small>BurVision OCR</small></button>
+          <button class="mode-btn" data-mode="skip">Ignore<small>Cover / Blank</small></button>
+        </div>
+        <div class="insp-row">
+          <span class="insp-label-inline">Reading Order</span>
+          <div class="col-group">
+            <button class="col-btn active" data-col="auto">Auto</button>
+            <button class="col-btn" data-col="1">1</button>
+            <button class="col-btn" data-col="2">2</button>
+            <button class="col-btn" data-col="3">3</button>
+          </div>
+        </div>
+        <button id="rereadPageBtn" class="btn btn-primary-soft btn-full">↻ Re-run OCR</button>
+      </div>
+
+      <div class="inspector-section insp-card" id="blockInspector">
+        <div class="inspector-title"><span id="inspBlockTitle">Selected Region</span></div>
+        <div id="blockInspEmpty" class="muted">Click any highlighted box on the page or text block to inspect, classify, or hide it.</div>
+        <div id="blockInspControls" class="hidden">
+          <div id="blockPreviewText" class="block-preview"></div>
+          <div class="insp-row">
+            <label for="blockKindSelect" class="insp-label-inline">Region Type</label>
+            <select id="blockKindSelect">
+              <option value="body">Body</option>
+              <option value="heading">Heading</option>
+              <option value="header">Header</option>
+              <option value="footer">Footer</option>
+              <option value="page_number">Page Number</option>
+              <option value="watermark">Watermark</option>
+              <option value="table">Table</option>
+              <option value="figure">Figure</option>
+              <option value="caption">Caption</option>
+            </select>
+          </div>
+          <div class="btn-stack">
+            <div class="btn-row">
+              <button id="moveUpBtn" class="btn">↑ Up</button>
+              <button id="moveDownBtn" class="btn">↓ Down</button>
+              <button id="deleteBlockBtn" class="btn btn-danger-soft">Delete</button>
+            </div>
+            <button id="toggleBlockExcludeBtn" class="btn btn-full">Hide on this page</button>
+            <button id="removeAllPagesBtn" class="btn btn-danger-soft btn-full">Auto-hide across book</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="inspector-section insp-card">
+        <div class="inspector-title"><span>Auto-Filter Elements</span></div>
+        <div class="muted small-note">Checked region types are stripped from Plain Text &amp; Export.</div>
+        <div id="kindToggles" class="kind-toggles"></div>
+      </div>
+
+      <div class="inspector-section insp-card">
+        <div class="inspector-title"><span>Book-Wide Hide Rules</span></div>
+        <div id="globalRulesList" class="rules-list">
+          <div class="muted">No rules yet. Select a running header, footer, or watermark and click "Auto-hide across book".</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center: Extracted Text (Editor / Reader / Markdown / Plain Text) -->
+    <section class="pane pane-result">
+      <div class="pane-header">
+        <span>Extracted Text</span>
+        <div class="tab-group">
+          <button class="tab active" data-tab="edit">Editor</button>
+          <button class="tab" data-tab="read">Reader</button>
+          <button class="tab" data-tab="markdown">Markdown</button>
+          <button class="tab" data-tab="clean">Plain Text</button>
+        </div>
+      </div>
+      <div id="resultBody" class="result-body">
+        <div class="empty-hint">Detected text regions will appear here after OCR.</div>
+      </div>
+    </section>
+
+    <!-- Right: Page Canvas & Overlays -->
+    <section class="pane pane-pdf">
+      <div class="pane-header">
+        <span id="pdfPaneTitle">Page Preview • -</span>
+        <label class="checkbox-inline">
+          <input type="checkbox" id="showBlocksChk" checked />
+          Show overlays
+        </label>
+      </div>
+      <div id="pdfCanvasWrap" class="pdf-canvas-wrap">
+        <div class="empty-hint">Select a page above to inspect its layout overlays.</div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span>Shortcuts: <code>Alt+↑/↓</code> move block • <code>Delete</code> remove block • <code>R</code> read page again</span>
+    <span id="exportPathNote"></span>
+  </footer>
+
+  <!-- Combined all-pages preview -->
+  <dialog id="previewDialog" class="preview-dialog" closedby="any" aria-labelledby="previewTitle">
+    <div class="preview-head">
+      <h1 id="previewTitle" class="preview-title">All pages preview</h1>
+      <div class="tab-group" role="tablist">
+        <button type="button" class="preview-tab active" data-fmt="md" role="tab" aria-selected="true">Markdown</button>
+        <button type="button" class="preview-tab" data-fmt="txt" role="tab" aria-selected="false">Text</button>
+      </div>
+      <label class="checkbox-inline" id="previewRawWrap">
+        <input type="checkbox" id="previewRawChk" /> Show source
+      </label>
+      <label class="checkbox-inline" title="Edit combined preview text">
+        <input type="checkbox" id="previewEditChk" /> Edit
+      </label>
+      <button type="button" id="previewSaveLibBtn" class="btn btn-primary btn-xs" hidden disabled>Save to Library</button>
+      <span id="previewMeta" class="muted preview-meta"></span>
+      <button type="button" id="previewCopyBtn" class="btn">Copy</button>
+      <form method="dialog"><button class="btn btn-dark" autofocus>Close</button></form>
+    </div>
+    <div id="previewBody" class="preview-body"></div>
+  </dialog>
+
+  <!-- All books overview & filter modal -->
+  <dialog id="booksDialog" class="preview-dialog" closedby="any" aria-labelledby="booksDialogTitle">
+    <div class="preview-head">
+      <h1 id="booksDialogTitle" class="preview-title">All Loaded Books</h1>
+      <input id="booksFilterInput" class="books-filter-input" type="search" placeholder="Filter by title, author, or filename…" />
+      <select id="booksStatusFilter" class="books-status-select" aria-label="Filter by status">
+        <option value="all">All statuses</option>
+        <option value="done">Done</option>
+        <option value="reading">Reading</option>
+        <option value="queued">Queued</option>
+      </select>
+      <span id="booksFilterCount" class="muted preview-meta"></span>
+      <form method="dialog"><button class="btn btn-dark" autofocus>Close</button></form>
+    </div>
+    <div class="books-table-wrap">
+      <table class="md-table books-overview-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Title</th>
+            <th>Author</th>
+            <th>Filename</th>
+            <th>Pages</th>
+            <th>Chars</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="booksTableBody"></tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <!-- Finished OCR Library (covers, metadata, multi-select export) -->
+  <dialog id="libraryDialog" class="preview-dialog library-dialog" closedby="any" aria-labelledby="libraryDialogTitle">
+    <div class="preview-head library-head">
+      <div class="library-head-row">
+        <h1 id="libraryDialogTitle" class="preview-title">📚 Library</h1>
+        <span id="libraryCount" class="muted"></span>
+        <div class="library-toolbar-actions">
+          <button type="button" id="librarySelectAllBtn" class="btn btn-xs">Select All</button>
+          <button type="button" id="libraryImportBtn" class="btn btn-xs" title="Import books from a library or export .zip">Import ZIP</button>
+          <input id="libraryImportInput" type="file" accept=".zip" class="visually-hidden-input" />
+          <button type="button" id="libraryExportSelectedBtn" class="btn btn-primary" disabled title="Export selected books as ZIP (.txt + _meta.json + _clean.json with text)">Export ZIP (0)</button>
+          <button type="button" id="libraryDeleteSelectedBtn" class="btn btn-danger-soft" disabled>Delete (0)</button>
+          <form method="dialog"><button class="btn btn-dark" autofocus>Close</button></form>
+        </div>
+      </div>
+      <div class="library-filter-row">
+        <input id="librarySearchInput" class="books-filter-input" type="search" placeholder="Search title, author, or source location…" />
+        <select id="libraryAuthorFilter" class="books-status-select" aria-label="Filter by author">
+          <option value="all">All authors</option>
+        </select>
+        <select id="libraryCoverFilter" class="books-status-select" aria-label="Filter by cover">
+          <option value="all">All covers</option>
+          <option value="has_cover">With cover photo</option>
+          <option value="no_cover">Title - Author cover</option>
+        </select>
+        <select id="librarySourceFilter" class="books-status-select" aria-label="Filter by source">
+          <option value="all">All sources</option>
+          <option value="ocr">OCR finished</option>
+          <option value="exports">From exports</option>
+        </select>
+        <select id="librarySortSelect" class="books-status-select" aria-label="Sort library">
+          <option value="newest">Newest first</option>
+          <option value="title">Title A–Z</option>
+          <option value="author">Author A–Z</option>
+          <option value="chars">Most characters</option>
+          <option value="pages">Most pages</option>
+        </select>
+        <button type="button" id="libraryResetFiltersBtn" class="btn btn-xs">Reset</button>
+      </div>
+    </div>
+    <div id="libraryGrid" class="library-grid">
+      <div class="empty-hint">Loading library…</div>
+    </div>
+  </dialog>
+
+  <!-- Library Book Detail & Full Preview -->
+  <dialog id="libraryPreviewDialog" class="preview-dialog library-preview-dialog" closedby="any" aria-labelledby="libPrevTitle">
+    <div class="preview-head lib-prev-head">
+      <h1 id="libPrevTitle" class="preview-title lib-prev-title">Book preview</h1>
+      <div class="lib-prev-controls">
+        <div class="tab-group" role="tablist">
+          <button type="button" class="lib-prev-tab active" data-fmt="md" role="tab" aria-selected="true">Markdown</button>
+          <button type="button" class="lib-prev-tab" data-fmt="txt" role="tab" aria-selected="false">Text</button>
+          <button type="button" class="lib-prev-tab" data-fmt="json" role="tab" aria-selected="false">JSON</button>
+        </div>
+        <label class="checkbox-inline" id="libPrevRawWrap">
+          <input type="checkbox" id="libPrevRawChk" /> Source
+        </label>
+        <label class="checkbox-inline" title="Edit and save text directly to local library">
+          <input type="checkbox" id="libPrevEditChk" /> Edit
+        </label>
+        <button type="button" id="libPrevSaveTextBtn" class="btn btn-primary btn-xs" hidden disabled>Save Text</button>
+        <span id="libPrevMeta" class="muted lib-prev-meta"></span>
+        <button type="button" id="libPrevCopyBtn" class="btn btn-xs">Copy</button>
+        <button type="button" id="libPrevExportTxtBtn" class="btn btn-dark btn-xs">.txt</button>
+        <button type="button" id="libPrevExportMdBtn" class="btn btn-xs">.md</button>
+        <button type="button" id="libPrevExportJsonBtn" class="btn btn-xs">.json</button>
+        <form method="dialog"><button class="btn btn-xs" autofocus>Close</button></form>
+      </div>
+    </div>
+    <div class="lib-prev-layout">
+      <aside class="lib-prev-sidebar">
+        <div id="libPrevCoverWrap" class="lib-prev-cover-wrap"></div>
+        <label class="lib-meta-label">
+          <span>Title</span>
+          <input id="libEditTitle" class="meta-input" type="text" />
+        </label>
+        <label class="lib-meta-label">
+          <span>Author</span>
+          <input id="libEditAuthor" class="meta-input" type="text" />
+        </label>
+        <label class="lib-meta-label">
+          <span>Source location</span>
+          <input id="libEditSource" class="meta-input" type="text" />
+        </label>
+        <div id="libPrevInfo" class="lib-prev-info"></div>
+        <div class="lib-prev-side-actions">
+          <button type="button" id="libSaveMetaBtn" class="btn btn-primary btn-full">Save Details</button>
+          <button type="button" id="libSelectToggleBtn" class="btn btn-full">Select for Export</button>
+          <button type="button" id="libDeleteItemBtn" class="btn btn-danger-soft btn-full">Remove from Library</button>
+        </div>
+      </aside>
+      <div id="libPrevBody" class="preview-body"></div>
+    </div>
+  </dialog>
+
+  <!-- First-time desktop setup & GPU requirements modal -->
+  <dialog id="setupDialog" class="preview-dialog setup-dialog" aria-labelledby="setupTitle">
+    <div class="preview-head">
+      <h1 id="setupTitle" class="preview-title" style="display:flex;align-items:center;gap:8px;"><img src="/static/logo.png" alt="BurVision" style="width:24px;height:24px;border-radius:6px;" /> First-Time Setup — BurVision OCR Studio v0.1</h1>
+      <span id="setupModeBadge" class="badge">Checking…</span>
+    </div>
+    <div class="setup-body">
+      <section class="setup-card">
+        <div class="setup-card-title">System Requirements Check</div>
+        <div id="setupSystemGrid" class="setup-system-grid">
+          <div class="muted">Inspecting hardware…</div>
+        </div>
+        <div id="setupWarnings" class="setup-warnings" hidden></div>
+      </section>
+
+      <section class="setup-card">
+        <div class="setup-card-title">Models</div>
+        <div id="setupModelsList" class="setup-models-list"></div>
+      </section>
+
+      <section class="setup-card">
+        <div class="setup-dl-head">
+          <span id="setupDlLabel">All 3 models are required before starting (~147 MB)</span>
+          <span id="setupDlStats" class="muted"></span>
+        </div>
+        <div class="progress-bar setup-progress-bar">
+          <div id="setupProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="setupError" class="setup-error" hidden></div>
+        <div class="setup-actions">
+          <button type="button" id="setupDownloadBtn" class="btn btn-primary">Download All &amp; Start</button>
+        </div>
+        <div id="setupDataPath" class="muted small-note"></div>
+      </section>
+    </div>
+  </dialog>
+
+  <!-- App Settings: About, GPU/CPU switch, Models, Updates & README -->
+  <dialog id="settingsDialog" class="preview-dialog setup-dialog settings-pro-dialog" closedby="any" aria-labelledby="settingsTitle">
+    <div class="preview-head">
+      <h1 id="settingsTitle" class="preview-title" style="display:flex;align-items:center;gap:8px;"><img src="/static/logo.png" alt="BurVision" style="width:24px;height:24px;border-radius:6px;" /> Settings &amp; About</h1>
+      <span id="settingsDeviceBadge" class="badge">Checking…</span>
+      <form method="dialog" style="margin-left:auto;"><button class="btn btn-dark" autofocus>Close</button></form>
+    </div>
+    <div class="setup-body">
+      <section class="setup-card settings-about-hero">
+        <img src="/static/logo.png" alt="BurVision OCR Studio Logo" class="settings-hero-logo" />
+        <div class="settings-hero-info">
+          <div class="settings-hero-title-row">
+            <strong>BurVision OCR Studio</strong>
+            <span class="badge gpu-ok">v0.1</span>
+          </div>
+          <div class="muted">Clean-Text Burmese &amp; English Book OCR Desktop Studio</div>
+          <div class="settings-ref-links">
+            <a href="https://huggingface.co/htoomyattun/BurVision-SVTR-v0.1" target="_blank" rel="noopener">🤗 BurVision-SVTR-v0.1</a>
+            <a href="https://huggingface.co/htoomyattun/BurVision-BookLayout-RTDETR-v0.1" target="_blank" rel="noopener">🤗 BookLayout-RTDETR-v0.1</a>
+            <a href="https://github.com/marventun/burvision-ocr-studio" target="_blank" rel="noopener">🐙 GitHub Repo</a>
+            <a href="https://github.com/PaddlePaddle/PaddleOCR" target="_blank" rel="noopener">📄 PaddleOCR v5 Det</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="setup-card">
+        <div class="setup-card-title">Compute Device (GPU / CPU)</div>
+        <div class="settings-device-row">
+          <button type="button" class="btn settings-dev-btn" data-device="auto">Auto</button>
+          <button type="button" class="btn settings-dev-btn" data-device="gpu">GPU (CUDA)</button>
+          <button type="button" class="btn settings-dev-btn" data-device="cpu">CPU</button>
+        </div>
+        <div id="settingsHardwareInfo" class="muted small-note"></div>
+        <div id="settingsDeviceWarn" class="setup-warnings" hidden></div>
+      </section>
+
+      <section class="setup-card">
+        <div class="setup-card-title">Required Models (Fixed Pipeline)</div>
+        <div id="settingsModelsList" class="setup-models-list"></div>
+        <div id="settingsDlWrap" hidden>
+          <div class="setup-dl-head">
+            <span id="settingsDlLabel">Downloading…</span>
+            <span id="settingsDlStats" class="muted"></span>
+          </div>
+          <div class="progress-bar setup-progress-bar">
+            <div id="settingsProgressFill" class="progress-fill"></div>
+          </div>
+        </div>
+        <div class="setup-actions">
+          <button type="button" id="settingsDownloadBtn" class="btn btn-primary">Download Missing Models</button>
+        </div>
+        <div id="settingsDataPath" class="muted small-note"></div>
+      </section>
+
+      <section class="setup-card">
+        <div class="setup-card-title">App &amp; Model Updates</div>
+        <div id="settingsUpdateInfo" class="muted small-note">Click "Check for Updates" to check GitHub for app releases and Hugging Face for newer model weights.</div>
+        <div class="setup-actions">
+          <button type="button" id="settingsCheckUpdatesBtn" class="btn">Check for Updates</button>
+          <button type="button" id="settingsUpdateModelsBtn" class="btn btn-primary" hidden>Update Models</button>
+          <a id="settingsAppReleaseLink" class="btn btn-accent" href="#" target="_blank" rel="noopener" hidden>Download App Update</a>
+        </div>
+      </section>
+
+      <section class="setup-card">
+        <div class="setup-card-title">Documentation &amp; References</div>
+        <div class="settings-readme-box">
+          <p><strong>3-Stage OCR Pipeline:</strong></p>
+          <ul>
+            <li><strong>Layout Detection:</strong> <code>BurVision-BookLayout-RTDETR-v0.1</code> — detects body, headings, tables, headers, footers, page numbers, watermarks, and figures.</li>
+            <li><strong>Line Detection:</strong> <code>PP-OCRv5_mobile_det</code> — segments text lines inside each detected region.</li>
+            <li><strong>Text Recognition:</strong> <code>BurVision-SVTR-v0.1</code> — 4M-parameter Myanmar + English ONNX CTC recognizer.</li>
+          </ul>
+          <p><strong>Shortcuts &amp; Workflow:</strong></p>
+          <ul>
+            <li><code>Alt+↑ / ↓</code> reorder region • <code>Delete</code> remove region • <code>R</code> re-run OCR • <code>Ctrl+S</code> save Library text edits.</li>
+            <li>All workspace books, Library covers, and edited texts persist locally — safe across restarts.</li>
+            <li>Library <strong>Export ZIP</strong> outputs clean <code>.txt</code> files + <code>books_metadata.json</code> + <code>books_full.json</code>.</li>
+          </ul>
+          <p><strong>Recommended Hardware:</strong> Windows 10/11 (64-bit), NVIDIA GPU with 4 GB+ VRAM, 8 GB+ RAM, 2 GB+ free disk.</p>
+        </div>
+      </section>
+    </div>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
