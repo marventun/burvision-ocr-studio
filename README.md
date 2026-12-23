@@ -5,7 +5,7 @@
 <h1 align="center">BurVision OCR Studio v0.1</h1>
 
 <p align="center">
-  Clean-Text Burmese &amp; English Book OCR Desktop Studio for Windows, macOS, and Linux — <strong>100% Local &amp; Private</strong>.
+  <strong>Fast</strong>, Clean-Text Burmese &amp; English Book OCR Desktop Studio for Windows, macOS, and Linux — <strong>Full Books in 1–5 Minutes</strong>, <strong>100% Local &amp; Private</strong>.
 </p>
 
 ---
