@@ -125,10 +125,20 @@ for _dest, _src, _kind in a.binaries:
         _clean_binaries.append((_dest, _src, _kind))
 
 _nvidia_root = _os.path.join(_sysconfig.get_paths()["purelib"], "nvidia")
+_skip_cuda_dlls = {
+    "cufft64_12.dll",
+    "cufftw64_12.dll",
+    "cusolver64_12.dll",
+    "cusolvermg64_12.dll",
+    "cusparse64_12.dll",
+    "nvblas64_13.dll",
+}
 for _sub in ("cudnn/bin", "cu13/bin/x86_64"):
     _src_dir = _os.path.join(_nvidia_root, *_sub.split("/"))
     if _os.path.isdir(_src_dir):
         for _dll in _glob.glob(_os.path.join(_src_dir, "*.dll")):
+            if _os.path.basename(_dll).lower() in _skip_cuda_dlls:
+                continue
             _dest = _os.path.join("nvidia", *_sub.split("/"), _os.path.basename(_dll))
             _norm = _dest.replace("\\", "/").lower()
             if _norm not in _seen_bin_dests:
