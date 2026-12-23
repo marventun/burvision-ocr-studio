@@ -154,9 +154,17 @@ class MyanmarRTDETRLayout:
                 providers = ["CPUExecutionProvider"]
             else:
                 providers = ["CUDAExecutionProvider", "CPUExecutionProvider"] if "CUDAExecutionProvider" in avail else ["CPUExecutionProvider"]
-            self._session = ort.InferenceSession(str(self._onnx_path), providers=providers)
+            try:
+                self._session = ort.InferenceSession(str(self._onnx_path), providers=providers)
+            except Exception as exc:  # noqa: BLE001
+                if providers != ["CPUExecutionProvider"]:
+                    logger.warning("RT-DETR CUDA init failed (%s); falling back to CPUExecutionProvider", exc)
+                    self._session = ort.InferenceSession(str(self._onnx_path), providers=["CPUExecutionProvider"])
+                else:
+                    raise
             self._input_name = self._session.get_inputs()[0].name
-            logger.info("Loaded Myanmar RT-DETR layout model from %s (%s)", self._onnx_path, providers[0])
+            active = self._session.get_providers()
+            logger.info("Loaded Myanmar RT-DETR layout model from %s (%s)", self._onnx_path, active[0] if active else providers[0])
             return self._session
 
     def predict(self, bgr: np.ndarray, *, conf_thresh: float = 0.45) -> list[LayoutBox]:

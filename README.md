@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="static/logo.png" alt="BurVision OCR Studio Logo" width="140" />
+  <img src="assets/banner.png" alt="BurVision OCR Studio Banner" width="100%" />
 </p>
 
 <h1 align="center">BurVision OCR Studio v0.1</h1>
 
 <p align="center">
-  Clean-Text Burmese &amp; English Book OCR Desktop Studio for Windows, macOS, and Linux.
+  Clean-Text Burmese &amp; English Book OCR Desktop Studio for Windows, macOS, and Linux — <strong>100% Local &amp; Private</strong>.
 </p>
 
 ---
@@ -16,6 +16,14 @@ All 3 models are downloaded automatically on first launch and stored locally:
 1. **Layout Detection:** [`htoomyattun/BurVision-BookLayout-RTDETR-v0.1`](https://huggingface.co/htoomyattun/BurVision-BookLayout-RTDETR-v0.1) (`best.onnx`, ~126 MB)
 2. **Line Detection:** `PP-OCRv5_mobile_det` via PaddleOCR (~5 MB)
 3. **Text Recognition:** [`htoomyattun/BurVision-SVTR-v0.1`](https://huggingface.co/htoomyattun/BurVision-SVTR-v0.1) (`burvision_svtr_fp32.onnx` + `charset.json`, ~16 MB)
+
+## Performance & Speed
+- **Full Book in ~1–5 Minutes (GPU):** Powered by the compact 4M-parameter **`BurVision-SVTR-v0.1`** ONNX recognizer and **`BurVision-BookLayout-RTDETR-v0.1`**, a full book typically completes in **1 to 5 minutes** on an NVIDIA GPU (actual time depends on page count, text density, 2-page spreads, scan quality, and hardware).
+- **Transparent Timing Stats:** Every finished book automatically records real wall-clock total time, average seconds per page, and per-stage breakdown (`render`, `RT-DETR`, `PP-OCRv5`, `SVTR`, and post-processing/IO) inside its metadata and Library view.
+
+## Privacy & 100% Local Processing (Zero Data Leaks)
+- **No Cloud Uploads, Ever:** All OCR inference (layout detection, line detection, and text recognition) runs **100% locally on your own machine** using locally stored models. Your PDFs, scanned pages, and extracted text **never leave your computer** — zero third-party OCR APIs, zero telemetry, and zero risk of document or data leaks.
+- **Works Offline After Setup:** Internet access is only needed once during First-Time Setup to download the 3 model weights (and optionally when you click *Check for Updates* in Settings). After that, you can disconnect from the internet completely and OCR private books, manuscripts, or sensitive documents safely offline.
 
 ## Features
 - **Batch PDF & Folder Loading** with native file/folder pickers and live progress.

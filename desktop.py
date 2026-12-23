@@ -72,6 +72,30 @@ def _ensure_std_streams() -> None:
 
 _ensure_std_streams()
 
+
+def _configure_frozen_runtime() -> None:
+    """Block broken namespace imports of excluded packages (e.g. torch) and expose CUDA DLLs."""
+    if not getattr(sys, "frozen", False):
+        return
+    for _mod in ("torch", "torchvision", "torchaudio"):
+        sys.modules[_mod] = None  # type: ignore[assignment]
+    if os.name == "nt":
+        meipass = Path(getattr(sys, "_MEIPASS", ""))
+        added: list[str] = []
+        for rel in ("nvidia/cudnn/bin", "nvidia/cu13/bin/x86_64", "paddle/libs", "."):
+            d = meipass / rel
+            if d.is_dir():
+                try:
+                    os.add_dll_directory(str(d))
+                    added.append(str(d))
+                except OSError:
+                    pass
+        if added:
+            os.environ["PATH"] = os.pathsep.join(added) + os.pathsep + os.environ.get("PATH", "")
+
+
+_configure_frozen_runtime()
+
 import uvicorn
 
 from app.main import app, library_store
@@ -228,7 +252,47 @@ def _wait_for_server(url: str, timeout: float = 20.0) -> bool:
     return False
 
 
+def _run_smoke_test(pdf_path: str, log_path: str) -> int:
+    """Headless self-test inside the frozen .exe (tests both auto/GPU and CPU OCR)."""
+    import json
+    import traceback
+    import fitz
+    from PIL import Image
+    from app.ocr_engine import BookOCREngine
+
+    out: dict = {"pdf": pdf_path, "results": {}, "ok": False}
+    try:
+        doc = fitz.open(pdf_path)
+        page_idx = 1 if len(doc) > 1 else 0
+        pix = doc[page_idx].get_pixmap(dpi=150)
+        img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+        doc.close()
+
+        eng = BookOCREngine(device_mode="auto")
+        for mode in ("auto", "cpu"):
+            eng.set_device_mode(mode)
+            t0 = time.perf_counter()
+            blocks = eng.process_page_image(img, page_number=page_idx + 1)
+            dt = round(time.perf_counter() - t0, 3)
+            non_empty = [b for b in blocks if (b.get("text") or "").strip()]
+            out["results"][mode] = {
+                "device": eng.device,
+                "blocks": len(blocks),
+                "non_empty": len(non_empty),
+                "elapsed_sec": dt,
+                "sample": (non_empty[0]["text"][:80] if non_empty else ""),
+            }
+        out["ok"] = all(r["non_empty"] > 0 for r in out["results"].values())
+    except Exception:  # noqa: BLE001
+        out["error"] = traceback.format_exc()
+    Path(log_path).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    return 0 if out["ok"] else 1
+
+
 def main() -> None:
+    if len(sys.argv) >= 4 and sys.argv[1] == "--smoke-test":
+        raise SystemExit(_run_smoke_test(sys.argv[2], sys.argv[3]))
+
     port = _find_port(7865)
     url = f"http://127.0.0.1:{port}"
 

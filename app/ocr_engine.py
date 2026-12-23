@@ -13,33 +13,44 @@ os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
 
 
 def _register_nvidia_dlls() -> bool:
-    """Expose pip-installed CUDA/cuDNN DLLs (paddlepaddle-gpu / onnxruntime-gpu) on Windows.
+    """Expose pip-installed or bundled CUDA/cuDNN DLLs (paddlepaddle-gpu / onnxruntime-gpu) on Windows.
 
     Returns True if NVIDIA GPU libraries were found and registered.
     """
     if os.name != "nt":
         return False
+    import sys
     import sysconfig
 
-    nvidia_root = Path(sysconfig.get_paths()["purelib"]) / "nvidia"
-    dll_dirs = [nvidia_root / "cu13" / "bin" / "x86_64", nvidia_root / "cudnn" / "bin"]
+    dll_dirs: list[Path] = []
+    if getattr(sys, "frozen", False):
+        meipass = Path(getattr(sys, "_MEIPASS", ""))
+        dll_dirs.extend([meipass, meipass / "nvidia" / "cu13" / "bin" / "x86_64", meipass / "nvidia" / "cudnn" / "bin"])
+    else:
+        nvidia_root = Path(sysconfig.get_paths()["purelib"]) / "nvidia"
+        dll_dirs.extend([nvidia_root / "cu13" / "bin" / "x86_64", nvidia_root / "cudnn" / "bin"])
+
     found = [d for d in dll_dirs if d.is_dir()]
     for d in found:
-        os.add_dll_directory(str(d))
+        try:
+            os.add_dll_directory(str(d))
+        except OSError:
+            pass
     if found:
         os.environ["PATH"] = os.pathsep.join(str(d) for d in found) + os.pathsep + os.environ.get("PATH", "")
     return bool(found)
 
 
-if _register_nvidia_dlls():
-    # GPU mode: torch's bundled cuDNN conflicts with paddle-gpu's cuDNN on Windows.
-    # paddlex -> modelscope imports torch optionally; block it so GPU paddle loads cleanly.
-    import sys
+import sys as _sys
 
-    sys.modules.setdefault("torch", None)  # type: ignore[arg-type]
+_has_nvidia_dlls = _register_nvidia_dlls()
+if getattr(_sys, "frozen", False) or _has_nvidia_dlls:
+    # Frozen .exe (torch excluded) or GPU mode: block torch so paddlex/modelscope
+    # never tries to import a partial namespace package or conflicting cuDNN DLLs.
+    for _mod in ("torch", "torchvision", "torchaudio"):
+        _sys.modules.setdefault(_mod, None)  # type: ignore[arg-type]
 else:
-    # CPU-only fallback: load torch before paddle on Windows to avoid shm.dll error.
-    # NOTE: do NOT import torch when using GPU paddle — torch's bundled cuDNN conflicts with paddle's.
+    # Dev CPU-only fallback: load torch before paddle on Windows to avoid shm.dll error.
     try:
         import torch  # noqa: F401
     except ImportError:
@@ -365,12 +376,25 @@ class BookOCREngine:
         if self._det_predictor is None:
             from paddleocr import TextDetection
 
-            self._det_predictor = TextDetection(
-                model_name=target,
-                device=self._device,
-                enable_mkldnn=False,
-                cpu_threads=4,
-            )
+            try:
+                self._det_predictor = TextDetection(
+                    model_name=target,
+                    device=self._device,
+                    enable_mkldnn=False,
+                    cpu_threads=4,
+                )
+            except Exception as exc:  # noqa: BLE001
+                if self._device.startswith("gpu"):
+                    logger.warning("PP-OCRv5_mobile_det GPU init failed (%s); falling back to CPU", exc)
+                    self._device = "cpu"
+                    self._det_predictor = TextDetection(
+                        model_name=target,
+                        device="cpu",
+                        enable_mkldnn=False,
+                        cpu_threads=4,
+                    )
+                else:
+                    raise
         return self._det_predictor
 
     def _ensure_rec(self) -> BurVisionSVTRRecognizer:

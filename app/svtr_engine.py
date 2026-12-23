@@ -83,7 +83,14 @@ class BurVisionSVTRRecognizer:
                 providers.append("CUDAExecutionProvider")
             providers.append("CPUExecutionProvider")
 
-        self._session = ort.InferenceSession(str(self._onnx_path), providers=providers)
+        try:
+            self._session = ort.InferenceSession(str(self._onnx_path), providers=providers)
+        except Exception as exc:  # noqa: BLE001
+            if providers != ["CPUExecutionProvider"]:
+                logger.warning("SVTR CUDA init failed (%s); falling back to CPUExecutionProvider", exc)
+                self._session = ort.InferenceSession(str(self._onnx_path), providers=["CPUExecutionProvider"])
+            else:
+                raise
         self._input_name = self._session.get_inputs()[0].name
         active = self._session.get_providers()
         self._provider = active[0] if active else "CPUExecutionProvider"
